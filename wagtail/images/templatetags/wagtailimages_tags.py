@@ -12,6 +12,21 @@ from wagtail.images.views.serve import generate_image_url
 register = template.Library()
 
 
+def parse_filter_spec(multi_rendition, bit):
+    allowed_pattern = (
+        Filter.expanding_spec_pattern
+        if multi_rendition
+        else Filter.spec_pattern
+    )
+    if allowed_pattern.match(bit):
+        return bit
+    else:
+        raise template.TemplateSyntaxError(
+            "filter specs in image tags may only contain A-Z, a-z, 0-9, dots, hyphens and underscores (and commas and curly braces for multi-image tags). "
+            "(given filter: {})".format(bit)
+        )
+
+
 def image(parser, token):
     """
     Image tag parser implementation. Shared between all image tags supporting filter specs
@@ -43,22 +58,15 @@ def image(parser, token):
         else:
             try:
                 name, value = bit.split("=")
-                attrs[name] = parser.compile_filter(
+                value = parser.compile_filter(
                     value
                 )  # setup to resolve context variables as value
-            except ValueError:
-                allowed_pattern = (
-                    Filter.expanding_spec_pattern
-                    if multi_rendition
-                    else Filter.spec_pattern
-                )
-                if allowed_pattern.match(bit):
-                    filter_specs.append(bit)
+                if name == "filter-spec":
+                    filter_specs.append(parse_filter_spec(multi_rendition, value))
                 else:
-                    raise template.TemplateSyntaxError(
-                        "filter specs in image tags may only contain A-Z, a-z, 0-9, dots, hyphens and underscores (and commas and curly braces for multi-image tags). "
-                        "(given filter: {})".format(bit)
-                    )
+                    attrs[name] = value
+            except ValueError:
+                filter_specs.append(parse_filter_spec(multi_rendition, bit))
 
     if as_context and output_var_name is None:
         # context was introduced but no variable given ...
